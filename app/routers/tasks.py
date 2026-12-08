@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
+
 
 from app.core.config import settings
 from app.schemas.task import (
@@ -85,6 +86,12 @@ def get_task(task_id: int):
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(payload: TaskCreate):
     global next_id
+    for existing in tasks:
+        if existing["title"].lower() == payload.title.lower():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"A task titled '{payload.title}' already exists",
+            )
     task = payload.model_dump()
     task["id"] = next_id
     task["completed"] = False
@@ -93,6 +100,7 @@ def create_task(payload: TaskCreate):
     tasks.append(task)
     next_id += 1
     return task
+
 
 
 @router.put("/{task_id}", response_model=TaskOut)
@@ -120,4 +128,5 @@ def delete_task(task_id: int):
     if task is None:
         raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
     tasks.remove(task)
-    return None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
