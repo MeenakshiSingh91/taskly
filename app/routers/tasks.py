@@ -1,63 +1,18 @@
 from datetime import datetime, timezone
-from enum import Enum
 
-from fastapi import FastAPI, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi import APIRouter, HTTPException, Query, status
 
-app = FastAPI(
-    title="Taskly",
-    description="A task management API, built one day at a time.",
-    version="0.3.0",
+from app.core.config import settings
+from app.schemas.task import (
+    Priority,
+    SearchResults,
+    TaskCreate,
+    TaskOut,
+    TaskReplace,
+    TaskUpdate,
 )
 
-
-class Priority(str, Enum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-
-
-class TaskCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=1000)
-    priority: Priority = Priority.MEDIUM
-
-    @field_validator("title")
-    @classmethod
-    def title_must_not_be_blank(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("title must not be blank or only spaces")
-        return cleaned
-
-
-class TaskReplace(TaskCreate):
-    completed: bool = False
-
-
-class TaskUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=1000)
-    priority: Priority | None = None
-    completed: bool | None = None
-
-
-class TaskOut(BaseModel):
-    id: int
-    title: str
-    description: str | None
-    completed: bool
-    priority: Priority
-    created_at: datetime
-
-
-class SearchResults(BaseModel):
-    query: str
-    count: int
-    results: list[TaskOut]
-
+router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 tasks = [
     {
@@ -98,22 +53,12 @@ def find_task(task_id: int):
     return None
 
 
-@app.get("/")
-def read_root():
-    return {"app": "Taskly", "status": "ok", "version": "0.3.0"}
-
-
-@app.get("/health")
-def health_check():
-    return {"status": "healthy", "checks": {"api": "ok"}}
-
-
-@app.get("/tasks", response_model=list[TaskOut])
+@router.get("", response_model=list[TaskOut])
 def list_tasks(
     completed: bool | None = None,
     priority: Priority | None = None,
     skip: int = 0,
-    limit: int = Query(default=10, ge=1, le=100),
+    limit: int = Query(default=settings.default_page_size, ge=1, le=settings.max_page_size),
 ):
     results = tasks
     if completed is not None:
@@ -123,13 +68,13 @@ def list_tasks(
     return results[skip : skip + limit]
 
 
-@app.get("/tasks/search", response_model=SearchResults)
+@router.get("/search", response_model=SearchResults)
 def search_tasks(q: str):
     matches = [t for t in tasks if q.lower() in t["title"].lower()]
     return {"query": q, "count": len(matches), "results": matches}
 
 
-@app.get("/tasks/{task_id}", response_model=TaskOut)
+@router.get("/{task_id}", response_model=TaskOut)
 def get_task(task_id: int):
     task = find_task(task_id)
     if task is None:
@@ -137,7 +82,7 @@ def get_task(task_id: int):
     return task
 
 
-@app.post("/tasks", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(payload: TaskCreate):
     global next_id
     task = payload.model_dump()
@@ -150,7 +95,7 @@ def create_task(payload: TaskCreate):
     return task
 
 
-@app.put("/tasks/{task_id}", response_model=TaskOut)
+@router.put("/{task_id}", response_model=TaskOut)
 def replace_task(task_id: int, payload: TaskReplace):
     task = find_task(task_id)
     if task is None:
@@ -159,7 +104,7 @@ def replace_task(task_id: int, payload: TaskReplace):
     return task
 
 
-@app.patch("/tasks/{task_id}", response_model=TaskOut)
+@router.patch("/{task_id}", response_model=TaskOut)
 def update_task(task_id: int, payload: TaskUpdate):
     task = find_task(task_id)
     if task is None:
@@ -169,7 +114,7 @@ def update_task(task_id: int, payload: TaskUpdate):
     return task
 
 
-@app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task(task_id: int):
     task = find_task(task_id)
     if task is None:
