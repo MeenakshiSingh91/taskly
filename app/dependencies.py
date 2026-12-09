@@ -1,6 +1,8 @@
-from fastapi import Query
+from fastapi import Depends, Header, Query
 
 from app.core.config import settings
+from app.core.exceptions import UnauthorizedError
+from app.schemas.task import Priority
 
 
 def pagination_params(
@@ -10,3 +12,29 @@ def pagination_params(
     ),
 ) -> dict:
     return {"skip": skip, "limit": limit}
+
+
+class TaskFilters:
+    def __init__(
+        self,
+        completed: bool | None = None,
+        priority: Priority | None = None,
+        q: str | None = Query(default=None, min_length=1, max_length=100),
+    ):
+        self.completed = completed
+        self.priority = priority
+        self.q = q
+
+
+def require_token(x_token: str | None = Header(default=None)) -> str:
+    if x_token is None:
+        raise UnauthorizedError("Missing X-Token header")
+    if x_token not in (settings.api_token, settings.admin_token):
+        raise UnauthorizedError("Invalid API token")
+    return x_token
+
+
+def require_admin(token: str = Depends(require_token)) -> str:
+    if token != settings.admin_token:
+        raise UnauthorizedError("This action needs an admin token")
+    return token

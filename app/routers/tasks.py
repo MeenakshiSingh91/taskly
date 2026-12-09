@@ -3,9 +3,11 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Response, status
 
 from app.core.exceptions import ConflictError, NotFoundError
-from app.dependencies import pagination_params
+
+from app.dependencies import TaskFilters, pagination_params, require_admin, require_token
+
 from app.schemas.task import (
-    Priority,
+
     SearchResults,
     TaskCreate,
     TaskOut,
@@ -62,17 +64,18 @@ def get_task_or_404(task_id: int) -> dict:
 
 @router.get("", response_model=list[TaskOut])
 def list_tasks(
-    completed: bool | None = None,
-    priority: Priority | None = None,
+    filters: TaskFilters = Depends(),
     page: dict = Depends(pagination_params),
 ):
     results = tasks
-    if completed is not None:
-        results = [t for t in results if t["completed"] == completed]
-    if priority is not None:
-        results = [t for t in results if t["priority"] == priority.value]
+    if filters.completed is not None:
+        results = [t for t in results if t["completed"] == filters.completed]
+    if filters.priority is not None:
+        results = [t for t in results if t["priority"] == filters.priority.value]
+    if filters.q is not None:
+        needle = filters.q.lower()
+        results = [t for t in results if needle in t["title"].lower()]
     return results[page["skip"] : page["skip"] + page["limit"]]
-
 
 
 @router.get("/search", response_model=SearchResults)
@@ -88,7 +91,13 @@ def get_task(task: dict = Depends(get_task_or_404)):
 
 
 
-@router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TaskOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_token)],
+)
+
 def create_task(payload: TaskCreate):
     global next_id
     for existing in tasks:
@@ -108,7 +117,10 @@ def create_task(payload: TaskCreate):
 
 
 
-@router.put("/{task_id}", response_model=TaskOut)
+@router.put(
+    "/{task_id}", response_model=TaskOut, dependencies=[Depends(require_token)]
+)
+
 def replace_task(payload: TaskReplace, task: dict = Depends(get_task_or_404)):
     for existing in tasks:
         if existing["id"] != task["id"] and existing["title"].lower() == payload.title.lower():
@@ -117,14 +129,22 @@ def replace_task(payload: TaskReplace, task: dict = Depends(get_task_or_404)):
     return task
 
 
-@router.patch("/{task_id}", response_model=TaskOut)
+@router.patch(
+    "/{task_id}", response_model=TaskOut, dependencies=[Depends(require_token)]
+)
+
 def update_task(payload: TaskUpdate, task: dict = Depends(get_task_or_404)):
     updates = payload.model_dump(exclude_unset=True)
     task.update(updates)
     return task
 
 
-@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{task_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+
 def delete_task(task: dict = Depends(get_task_or_404)):
     tasks.remove(task)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

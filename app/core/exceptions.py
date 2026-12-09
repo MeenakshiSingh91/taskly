@@ -22,6 +22,10 @@ class NotFoundError(TasklyError):
     code = "not_found"
     message = "Resource not found."
 
+class UnauthorizedError(TasklyError):
+    status_code = 401
+    code = "unauthorized"
+    message = "You are not allowed to do that."
 
 class ConflictError(TasklyError):
     status_code = 409

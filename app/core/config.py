@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     app_name: str = "Taskly"
     app_version: str = "0.0.0"
     debug: bool = False
+    api_token: str = "dev-token"
+    admin_token: str = "dev-admin-token"
+
     default_page_size: int = 10
     max_page_size: int = 100
 
