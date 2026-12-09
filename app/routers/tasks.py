@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Query, Response, status
+
+from app.core.exceptions import ConflictError, NotFoundError
 
 
 from app.core.config import settings
@@ -79,8 +81,9 @@ def search_tasks(q: str):
 def get_task(task_id: int):
     task = find_task(task_id)
     if task is None:
-        raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+        raise NotFoundError(f"Task {task_id} not found")
     return task
+
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
