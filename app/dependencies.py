@@ -1,8 +1,24 @@
 from fastapi import Depends, Header, Query
 
 from app.core.config import settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import NotFoundError, UnauthorizedError
 from app.schemas.task import Priority
+from app.store import TaskStore
+
+
+def get_store():
+    store = TaskStore()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def get_task_or_404(task_id: int, store: TaskStore = Depends(get_store)) -> dict:
+    task = store.get(task_id)
+    if task is None:
+        raise NotFoundError(f"Task {task_id} not found")
+    return task
 
 
 def pagination_params(

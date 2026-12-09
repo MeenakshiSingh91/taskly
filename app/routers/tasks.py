@@ -2,72 +2,34 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.core.exceptions import ConflictError, NotFoundError
-
-from app.dependencies import TaskFilters, pagination_params, require_admin, require_token
-
+from app.core.exceptions import ConflictError
+from app.dependencies import (
+    TaskFilters,
+    get_store,
+    get_task_or_404,
+    pagination_params,
+    require_admin,
+    require_token,
+)
 from app.schemas.task import (
-
     SearchResults,
     TaskCreate,
     TaskOut,
     TaskReplace,
     TaskUpdate,
 )
+from app.store import TaskStore
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
-
-
-tasks = [
-    {
-        "id": 1,
-        "title": "Buy milk",
-        "description": "Semi-skimmed",
-        "completed": False,
-        "priority": "medium",
-        "created_at": datetime(2026, 8, 30, 9, 0, tzinfo=timezone.utc),
-        "internal_note": "seeded for the demo",
-    },
-    {
-        "id": 2,
-        "title": "Write report",
-        "description": "Q3 numbers",
-        "completed": True,
-        "priority": "high",
-        "created_at": datetime(2026, 8, 30, 10, 30, tzinfo=timezone.utc),
-        "internal_note": "do not show this to the client",
-    },
-    {
-        "id": 3,
-        "title": "Call dentist",
-        "description": None,
-        "completed": False,
-        "priority": "low",
-        "created_at": datetime(2026, 8, 31, 8, 15, tzinfo=timezone.utc),
-        "internal_note": "",
-    },
-]
-next_id = 4
-
-
-def find_task(task_id: int):
-    for task in tasks:
-        if task["id"] == task_id:
-            return task
-    return None
-def get_task_or_404(task_id: int) -> dict:
-    task = find_task(task_id)
-    if task is None:
-        raise NotFoundError(f"Task {task_id} not found")
-    return task
 
 
 @router.get("", response_model=list[TaskOut])
 def list_tasks(
     filters: TaskFilters = Depends(),
     page: dict = Depends(pagination_params),
+    store: TaskStore = Depends(get_store),
 ):
-    results = tasks
+    results = store.rows
     if filters.completed is not None:
         results = [t for t in results if t["completed"] == filters.completed]
     if filters.priority is not None:
@@ -77,11 +39,11 @@ def list_tasks(
         results = [t for t in results if needle in t["title"].lower()]
     return results[page["skip"] : page["skip"] + page["limit"]]
 
-
 @router.get("/search", response_model=SearchResults)
-def search_tasks(q: str):
-    matches = [t for t in tasks if q.lower() in t["title"].lower()]
+def search_tasks(q: str, store: TaskStore = Depends(get_store)):
+    matches = [t for t in store.rows if q.lower() in t["title"].lower()]
     return {"query": q, "count": len(matches), "results": matches}
+
 
 
 @router.get("/{task_id}", response_model=TaskOut)
@@ -97,23 +59,16 @@ def get_task(task: dict = Depends(get_task_or_404)):
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_token)],
 )
-
-def create_task(payload: TaskCreate):
-    global next_id
-    for existing in tasks:
+def create_task(payload: TaskCreate, store: TaskStore = Depends(get_store)):
+    for existing in store.rows:
         if existing["title"].lower() == payload.title.lower():
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"A task titled '{payload.title}' already exists",
-            )
+            raise ConflictError(f"A task titled '{payload.title}' already exists")
     task = payload.model_dump()
-    task["id"] = next_id
     task["completed"] = False
     task["created_at"] = datetime.now(timezone.utc)
     task["internal_note"] = ""
-    tasks.append(task)
-    next_id += 1
-    return task
+    return store.add(task)
+
 
 
 
@@ -144,9 +99,11 @@ def update_task(payload: TaskUpdate, task: dict = Depends(get_task_or_404)):
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_admin)],
 )
-
-def delete_task(task: dict = Depends(get_task_or_404)):
-    tasks.remove(task)
+def delete_task(
+    task: dict = Depends(get_task_or_404), store: TaskStore = Depends(get_store)
+):
+    store.remove(task)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
 
 
