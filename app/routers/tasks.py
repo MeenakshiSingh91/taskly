@@ -1,11 +1,9 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
 from app.core.exceptions import ConflictError, NotFoundError
-
-
-from app.core.config import settings
+from app.dependencies import pagination_params
 from app.schemas.task import (
     Priority,
     SearchResults,
@@ -16,6 +14,7 @@ from app.schemas.task import (
 )
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
+
 
 tasks = [
     {
@@ -54,21 +53,26 @@ def find_task(task_id: int):
         if task["id"] == task_id:
             return task
     return None
+def get_task_or_404(task_id: int) -> dict:
+    task = find_task(task_id)
+    if task is None:
+        raise NotFoundError(f"Task {task_id} not found")
+    return task
 
 
 @router.get("", response_model=list[TaskOut])
 def list_tasks(
     completed: bool | None = None,
     priority: Priority | None = None,
-    skip: int = 0,
-    limit: int = Query(default=settings.default_page_size, ge=1, le=settings.max_page_size),
+    page: dict = Depends(pagination_params),
 ):
     results = tasks
     if completed is not None:
         results = [t for t in results if t["completed"] == completed]
     if priority is not None:
         results = [t for t in results if t["priority"] == priority.value]
-    return results[skip : skip + limit]
+    return results[page["skip"] : page["skip"] + page["limit"]]
+
 
 
 @router.get("/search", response_model=SearchResults)
@@ -78,11 +82,9 @@ def search_tasks(q: str):
 
 
 @router.get("/{task_id}", response_model=TaskOut)
-def get_task(task_id: int):
-    task = find_task(task_id)
-    if task is None:
-        raise NotFoundError(f"Task {task_id} not found")
+def get_task(task: dict = Depends(get_task_or_404)):
     return task
+
 
 
 
@@ -107,29 +109,24 @@ def create_task(payload: TaskCreate):
 
 
 @router.put("/{task_id}", response_model=TaskOut)
-def replace_task(task_id: int, payload: TaskReplace):
-    task = find_task(task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+def replace_task(payload: TaskReplace, task: dict = Depends(get_task_or_404)):
+    for existing in tasks:
+        if existing["id"] != task["id"] and existing["title"].lower() == payload.title.lower():
+            raise ConflictError(f"A task titled '{payload.title}' already exists")
     task.update(payload.model_dump())
     return task
 
 
 @router.patch("/{task_id}", response_model=TaskOut)
-def update_task(task_id: int, payload: TaskUpdate):
-    task = find_task(task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+def update_task(payload: TaskUpdate, task: dict = Depends(get_task_or_404)):
     updates = payload.model_dump(exclude_unset=True)
     task.update(updates)
     return task
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_task(task_id: int):
-    task = find_task(task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+def delete_task(task: dict = Depends(get_task_or_404)):
     tasks.remove(task)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
 
