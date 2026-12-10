@@ -3,13 +3,16 @@ from fastapi import APIRouter, Depends, Response, status
 from app.dependencies import (
     get_project_or_404,
     get_project_store,
+    get_store,
     pagination_params,
     require_admin,
     require_token,
 )
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
-from app.services import project_service
-from app.store import ProjectStore
+from app.schemas.task import TaskOut
+from app.services import project_service, task_service
+from app.store import ProjectStore, TaskStore
+
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -28,6 +31,18 @@ def list_projects(
 def get_project(project: dict = Depends(get_project_or_404)):
     return project
 
+@router.get("/{project_id}/tasks", response_model=list[TaskOut])
+def list_project_tasks(
+    project: dict = Depends(get_project_or_404),
+    page: dict = Depends(pagination_params),
+    store: TaskStore = Depends(get_store),
+):
+    return task_service.list_tasks(
+        store,
+        project_id=project["id"],
+        skip=page["skip"],
+        limit=page["limit"],
+    )
 
 @router.post(
     "",
