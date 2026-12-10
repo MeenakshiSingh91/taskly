@@ -14,6 +14,7 @@ class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
     priority: Priority = Priority.MEDIUM
+    project_id: int | None = None
 
     @field_validator("title")
     @classmethod
@@ -35,6 +36,8 @@ class TaskUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     priority: Priority | None = None
     completed: bool | None = None
+    project_id: int | None = None
+
 
 
 class TaskOut(BaseModel):
@@ -43,6 +46,8 @@ class TaskOut(BaseModel):
     description: str | None
     completed: bool
     priority: Priority
+    project_id: int | None
+
     created_at: datetime
 
 

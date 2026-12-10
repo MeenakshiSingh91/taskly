@@ -3,7 +3,8 @@ from fastapi import Depends, Header, Query
 from app.core.config import settings
 from app.core.exceptions import NotFoundError, UnauthorizedError
 from app.schemas.task import Priority
-from app.store import TaskStore
+from app.store import ProjectStore, TaskStore
+
 
 
 def get_store():
@@ -12,6 +13,23 @@ def get_store():
         yield store
     finally:
         store.close()
+
+
+def get_project_store():
+    store = ProjectStore()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def get_project_or_404(
+    project_id: int, store: ProjectStore = Depends(get_project_store)
+) -> dict:
+    project = store.get(project_id)
+    if project is None:
+        raise NotFoundError(f"Project {project_id} not found")
+    return project
 
 
 def get_task_or_404(task_id: int, store: TaskStore = Depends(get_store)) -> dict:

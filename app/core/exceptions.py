@@ -26,6 +26,11 @@ class UnauthorizedError(TasklyError):
     status_code = 401
     code = "unauthorized"
     message = "You are not allowed to do that."
+class UnprocessableError(TasklyError):
+    status_code = 422
+    code = "unprocessable"
+    message = "The request could not be processed."
+
 
 class ConflictError(TasklyError):
     status_code = 409
@@ -34,6 +39,8 @@ class ConflictError(TasklyError):
 
 
 STATUS_CODES = {
+    409: "conflict",
+
     400: "bad_request",
     401: "unauthorized",
     403: "forbidden",

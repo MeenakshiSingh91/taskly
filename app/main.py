@@ -10,7 +10,7 @@ from app.core.exceptions import (
     unhandled_error_handler,
     validation_error_handler,
 )
-from app.routers import tasks
+from app.routers import tasks,projects
 
 app = FastAPI(
     title=settings.app_name,
@@ -23,7 +23,7 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(StarletteHTTPException, http_error_handler)
 app.add_exception_handler(Exception, unhandled_error_handler)
 
-app.include_router(tasks.router)
+app.include_router(projects.router)
 
 
 @app.get("/", tags=["meta"])
