@@ -3,6 +3,10 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.core.exceptions import TasklyError, taskly_error_handler
 from app.routers import projects, tasks
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
 
 
 
@@ -25,4 +29,19 @@ def read_root():
 
 @app.get("/health", tags=["meta"])
 def health_check():
-    return {"status": "healthy", "checks": {"api": "ok"}, "debug": settings.debug}
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        database = "ok"
+    except SQLAlchemyError:
+        database = "down"
+
+    healthy = database == "ok"
+    return JSONResponse(
+        status_code=200 if healthy else 503,
+        content={
+            "status": "healthy" if healthy else "unhealthy",
+            "checks": {"api": "ok", "database": database},
+            "debug": settings.debug,
+        },
+    )
