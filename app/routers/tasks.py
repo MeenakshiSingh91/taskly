@@ -1,18 +1,18 @@
 from fastapi import APIRouter, Depends, Response, status
-from app.store import ProjectStore, TaskStore
+from sqlalchemy.orm import Session
+from app.models.task import Task
+
+
 
 from app.dependencies import (
     TaskFilters,
+    get_db,
     get_project_store,
-    get_store,
     get_task_or_404,
     pagination_params,
     require_admin,
     require_token,
-    ProjectStore,
 )
-
-
 from app.schemas.task import (
     SearchResults,
     TaskCreate,
@@ -21,7 +21,7 @@ from app.schemas.task import (
     TaskUpdate,
 )
 from app.services import task_service
-from app.store import TaskStore
+from app.store import ProjectStore
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -30,10 +30,10 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 def list_tasks(
     filters: TaskFilters = Depends(),
     page: dict = Depends(pagination_params),
-    store: TaskStore = Depends(get_store),
+    db: Session = Depends(get_db),
 ):
     return task_service.list_tasks(
-        store,
+        db,
         completed=filters.completed,
         priority=filters.priority,
         q=filters.q,
@@ -43,12 +43,13 @@ def list_tasks(
 
 
 @router.get("/search", response_model=SearchResults)
-def search_tasks(q: str, store: TaskStore = Depends(get_store)):
-    return task_service.search_tasks(store, q)
+def search_tasks(q: str, db: Session = Depends(get_db)):
+    return task_service.search_tasks(db, q)
+
 
 
 @router.get("/{task_id}", response_model=TaskOut)
-def get_task(task: dict = Depends(get_task_or_404)):
+def get_task(task: Task = Depends(get_task_or_404)):
     return task
 
 
@@ -58,24 +59,24 @@ def get_task(task: dict = Depends(get_task_or_404)):
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_token)],
 )
+
+
 def create_task(
     payload: TaskCreate,
-    store: TaskStore = Depends(get_store),
+    db: Session = Depends(get_db),
     project_store: ProjectStore = Depends(get_project_store),
 ):
-    return task_service.create_task(store, project_store, payload)
-
-
+    return task_service.create_task(db, project_store, payload)
 
 @router.put(
     "/{task_id}", response_model=TaskOut, dependencies=[Depends(require_token)]
 )
 def replace_task(
     payload: TaskReplace,
-    task: dict = Depends(get_task_or_404),
-    store: TaskStore = Depends(get_store),
+    task: Task = Depends(get_task_or_404),
+    db: Session = Depends(get_db),
 ):
-    return task_service.replace_task(store, task, payload)
+    return task_service.replace_task(db, task, payload)
 
 
 @router.patch(
@@ -83,18 +84,11 @@ def replace_task(
 )
 def update_task(
     payload: TaskUpdate,
-    task: dict = Depends(get_task_or_404),
-    store: TaskStore = Depends(get_store),
+    task: Task = Depends(get_task_or_404),
+    db: Session = Depends(get_db),
     project_store: ProjectStore = Depends(get_project_store),
 ):
-    return task_service.update_task(store, project_store, task, payload)
-
-def update_task(
-    payload: TaskUpdate,
-    task: dict = Depends(get_task_or_404),
-    store: TaskStore = Depends(get_store),
-):
-    return task_service.update_task(store, task, payload)
+    return task_service.update_task(db, project_store, task, payload)
 
 
 @router.delete(
@@ -103,7 +97,7 @@ def update_task(
     dependencies=[Depends(require_admin)],
 )
 def delete_task(
-    task: dict = Depends(get_task_or_404), store: TaskStore = Depends(get_store)
+    task: Task = Depends(get_task_or_404), db: Session = Depends(get_db)
 ):
-    task_service.delete_task(store, task)
+    task_service.delete_task(db, task)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

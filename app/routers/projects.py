@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, Response, status
-
+from sqlalchemy.orm import Session
 from app.dependencies import (
     get_project_or_404,
     get_project_store,
-    get_store,
+    get_db,
     pagination_params,
     require_admin,
     require_token,
@@ -11,7 +11,7 @@ from app.dependencies import (
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 from app.schemas.task import TaskOut
 from app.services import project_service, task_service
-from app.store import ProjectStore, TaskStore
+from app.store import ProjectStore
 
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -35,14 +35,15 @@ def get_project(project: dict = Depends(get_project_or_404)):
 def list_project_tasks(
     project: dict = Depends(get_project_or_404),
     page: dict = Depends(pagination_params),
-    store: TaskStore = Depends(get_store),
+    db: Session = Depends(get_db),
 ):
     return task_service.list_tasks(
-        store,
+        db,
         project_id=project["id"],
         skip=page["skip"],
         limit=page["limit"],
     )
+
 
 @router.post(
     "",

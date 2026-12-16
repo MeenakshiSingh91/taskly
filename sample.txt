@@ -1,0 +1,1 @@
+SHOW VARIABLES WHERE Variable_name in ('port','bind_address','skipped_networking','named_pipes');

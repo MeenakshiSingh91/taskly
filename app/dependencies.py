@@ -3,16 +3,24 @@ from fastapi import Depends, Header, Query
 from app.core.config import settings
 from app.core.exceptions import NotFoundError, UnauthorizedError
 from app.schemas.task import Priority
-from app.store import ProjectStore, TaskStore
+from sqlalchemy.orm import Session
+from app.db import SessionLocal
+from app.models.task import Task
+from app.store import ProjectStore
+
+from app.repositories import task_repository
 
 
 
-def get_store():
-    store = TaskStore()
+
+def get_db():
+    session = SessionLocal()
     try:
-        yield store
+        yield session
     finally:
-        store.close()
+        session.close()
+
+
 
 
 def get_project_store():
@@ -32,11 +40,13 @@ def get_project_or_404(
     return project
 
 
-def get_task_or_404(task_id: int, store: TaskStore = Depends(get_store)) -> dict:
-    task = store.get(task_id)
+
+def get_task_or_404(task_id: int, db: Session = Depends(get_db)) -> Task:
+    task = task_repository.get(db, task_id)
     if task is None:
         raise NotFoundError(f"Task {task_id} not found")
     return task
+
 
 
 def pagination_params(

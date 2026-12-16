@@ -25,6 +25,8 @@ app.add_exception_handler(Exception, unhandled_error_handler)
 
 app.include_router(projects.router)
 
+app.include_router(tasks.router)
+
 
 @app.get("/", tags=["meta"])
 def read_root():

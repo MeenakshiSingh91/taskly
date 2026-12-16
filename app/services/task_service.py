@@ -1,14 +1,21 @@
-from app.core.exceptions import ConflictError, UnprocessableError
-from app.schemas.task import Priority, TaskCreate, TaskReplace, TaskUpdate
-from app.store import ProjectStore, TaskStore
-from datetime import datetime,timezone
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-def _ensure_title_is_free(store: TaskStore, title: str, skip_id: int | None = None) -> None:
-    for existing in store.rows:
-        if existing["id"] == skip_id:
-            continue
-        if existing["title"].lower() == title.lower():
-            raise ConflictError(f"A task titled '{title}' already exists")
+from app.core.exceptions import ConflictError, UnprocessableError
+from app.models.task import Task
+from app.repositories import task_repository
+from app.schemas.task import Priority, TaskCreate, TaskReplace, TaskUpdate
+from app.store import ProjectStore
+
+
+def _commit_or_conflict(session: Session, title: str) -> None:
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise ConflictError(f"A task titled '{title}' already exists") from error
+
+
 def _ensure_project_exists(store: ProjectStore, project_id: int | None) -> None:
     if project_id is None:
         return
@@ -17,7 +24,7 @@ def _ensure_project_exists(store: ProjectStore, project_id: int | None) -> None:
 
 
 def list_tasks(
-    store: TaskStore,
+    session: Session,
     *,
     completed: bool | None = None,
     priority: Priority | None = None,
@@ -25,57 +32,55 @@ def list_tasks(
     project_id: int | None = None,
     skip: int = 0,
     limit: int = 10,
-) -> list[dict]:
-    results = store.rows
-    if project_id is not None:
-        results = [t for t in results if t.get("project_id") == project_id]
-    if completed is not None:
-        results = [t for t in results if t["completed"] == completed]
-    if priority is not None:
-        results = [t for t in results if t["priority"] == priority.value]
-    if q is not None:
-        needle = q.lower()
-        results = [t for t in results if needle in t["title"].lower()]
-    return results[skip : skip + limit]
+) -> list[Task]:
+    return task_repository.list_all(
+        session,
+        completed=completed,
+        priority=priority,
+        q=q,
+        project_id=project_id,
+        skip=skip,
+        limit=limit,
+    )
 
 
-
-def search_tasks(store: TaskStore, q: str) -> dict:
-    matches = [t for t in store.rows if q.lower() in t["title"].lower()]
+def search_tasks(session: Session, q: str) -> dict:
+    matches = task_repository.search(session, q)
     return {"query": q, "count": len(matches), "results": matches}
 
 
 def create_task(
-    store: TaskStore, project_store: ProjectStore, payload: TaskCreate
-) -> dict:
-    _ensure_title_is_free(store, payload.title)
+    session: Session, project_store: ProjectStore, payload: TaskCreate
+) -> Task:
     _ensure_project_exists(project_store, payload.project_id)
-    task = payload.model_dump()
-    task["completed"] = False
-    task["created_at"] = datetime.now(timezone.utc)
-    task["internal_note"] = ""
-    return store.add(task)
+    task = Task(**payload.model_dump())
+    task_repository.add(session, task)
+    _commit_or_conflict(session, task.title)
+    session.refresh(task)
+    return task
 
 
-
-def replace_task(store: TaskStore, task: dict, payload: TaskReplace) -> dict:
-    _ensure_title_is_free(store, payload.title, skip_id=task["id"])
-    task.update(payload.model_dump())
+def replace_task(session: Session, task: Task, payload: TaskReplace) -> Task:
+    for field, value in payload.model_dump().items():
+        setattr(task, field, value)
+    _commit_or_conflict(session, task.title)
+    session.refresh(task)
     return task
 
 
 def update_task(
-    store: TaskStore, project_store: ProjectStore, task: dict, payload: TaskUpdate
-) -> dict:
+    session: Session, project_store: ProjectStore, task: Task, payload: TaskUpdate
+) -> Task:
     updates = payload.model_dump(exclude_unset=True)
-    if "title" in updates:
-        _ensure_title_is_free(store, updates["title"], skip_id=task["id"])
     if "project_id" in updates:
         _ensure_project_exists(project_store, updates["project_id"])
-    task.update(updates)
+    for field, value in updates.items():
+        setattr(task, field, value)
+    _commit_or_conflict(session, task.title)
+    session.refresh(task)
     return task
 
 
-
-def delete_task(store: TaskStore, task: dict) -> None:
-    store.remove(task)
+def delete_task(session: Session, task: Task) -> None:
+    task_repository.remove(session, task)
+    session.commit()

@@ -49,6 +49,7 @@ class TaskOut(BaseModel):
     project_id: int | None
 
     created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SearchResults(BaseModel):

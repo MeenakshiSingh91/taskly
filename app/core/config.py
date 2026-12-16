@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    database_url: str
+    database_url: str = 'mysql+pymysql://taskly_user:Taskly_123@localhost:3306/taskly'
 
     model_config = SettingsConfigDict(
         env_file=".env",

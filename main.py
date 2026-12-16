@@ -6,6 +6,8 @@ from app.routers import projects, tasks
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from app.db import engine
+
 
 
 
