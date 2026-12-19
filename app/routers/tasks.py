@@ -2,17 +2,22 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 from app.models.task import Task
 
+from app.services import tag_service, task_service
+
 
 
 from app.dependencies import (
     TaskFilters,
     get_db,
-    get_project_store,
+    get_tag_or_404,
     get_task_or_404,
     pagination_params,
     require_admin,
     require_token,
 )
+from app.models.tag import Tag
+from app.models.task import Task
+
 from app.schemas.task import (
     SearchResults,
     TaskCreate,
@@ -21,7 +26,7 @@ from app.schemas.task import (
     TaskUpdate,
 )
 from app.services import task_service
-from app.store import ProjectStore
+
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -61,12 +66,6 @@ def get_task(task: Task = Depends(get_task_or_404)):
 )
 
 
-def create_task(
-    payload: TaskCreate,
-    db: Session = Depends(get_db),
-    project_store: ProjectStore = Depends(get_project_store),
-):
-    return task_service.create_task(db, project_store, payload)
 
 @router.put(
     "/{task_id}", response_model=TaskOut, dependencies=[Depends(require_token)]
@@ -86,10 +85,33 @@ def update_task(
     payload: TaskUpdate,
     task: Task = Depends(get_task_or_404),
     db: Session = Depends(get_db),
-    project_store: ProjectStore = Depends(get_project_store),
 ):
-    return task_service.update_task(db, project_store, task, payload)
+    return task_service.update_task(db, task, payload)
 
+@router.post(
+    "/{task_id}/tags/{tag_id}",
+    response_model=TaskOut,
+    dependencies=[Depends(require_token)],
+)
+def attach_tag(
+    task: Task = Depends(get_task_or_404),
+    tag: Tag = Depends(get_tag_or_404),
+    db: Session = Depends(get_db),
+):
+    return tag_service.attach_tag(db, task, tag)
+
+
+@router.delete(
+    "/{task_id}/tags/{tag_id}",
+    response_model=TaskOut,
+    dependencies=[Depends(require_token)],
+)
+def detach_tag(
+    task: Task = Depends(get_task_or_404),
+    tag: Tag = Depends(get_tag_or_404),
+    db: Session = Depends(get_db),
+):
+    return tag_service.detach_tag(db, task, tag)
 
 @router.delete(
     "/{task_id}",
@@ -101,3 +123,5 @@ def delete_task(
 ):
     task_service.delete_task(db, task)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
+    return task_service.create_task(db, payload)

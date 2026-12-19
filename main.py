@@ -22,6 +22,7 @@ app.add_exception_handler(TasklyError, taskly_error_handler)
 app.include_router(tasks.router)
 app.include_router(projects.router)
 
+app.include_router(tags.router)
 
 
 @app.get("/", tags=["meta"])

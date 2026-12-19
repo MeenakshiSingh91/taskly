@@ -1,40 +1,42 @@
-from datetime import datetime, timezone
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError
+from app.models.project import Project
+from app.repositories import project_repository
 from app.schemas.project import ProjectCreate, ProjectUpdate
-from app.store import ProjectStore
 
 
-def _ensure_name_is_free(
-    store: ProjectStore, name: str, skip_id: int | None = None
-) -> None:
-    for existing in store.rows:
-        if existing["id"] == skip_id:
-            continue
-        if existing["name"].lower() == name.lower():
-            raise ConflictError(f"A project named '{name}' already exists")
+def _commit_or_conflict(session: Session, name: str) -> None:
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise ConflictError(f"A project named '{name}' already exists") from error
 
 
-def list_projects(store: ProjectStore, *, skip: int = 0, limit: int = 10) -> list[dict]:
-    return store.rows[skip : skip + limit]
+def list_projects(session: Session, *, skip: int = 0, limit: int = 10) -> list[Project]:
+    return project_repository.list_all(session, skip=skip, limit=limit)
 
 
-def create_project(store: ProjectStore, payload: ProjectCreate) -> dict:
-    _ensure_name_is_free(store, payload.name)
-    project = payload.model_dump()
-    project["created_at"] = datetime.now(timezone.utc)
-    return store.add(project)
-
-
-def update_project(
-    store: ProjectStore, project: dict, payload: ProjectUpdate
-) -> dict:
-    updates = payload.model_dump(exclude_unset=True)
-    if "name" in updates:
-        _ensure_name_is_free(store, updates["name"], skip_id=project["id"])
-    project.update(updates)
+def create_project(session: Session, payload: ProjectCreate) -> Project:
+    project = Project(**payload.model_dump())
+    project_repository.add(session, project)
+    _commit_or_conflict(session, project.name)
+    session.refresh(project)
     return project
 
 
-def delete_project(store: ProjectStore, project: dict) -> None:
-    store.remove(project)
+def update_project(
+    session: Session, project: Project, payload: ProjectUpdate
+) -> Project:
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(project, field, value)
+    _commit_or_conflict(session, project.name)
+    session.refresh(project)
+    return project
+
+
+def delete_project(session: Session, project: Project) -> None:
+    project_repository.remove(session, project)
+    session.commit()

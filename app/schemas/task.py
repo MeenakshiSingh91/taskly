@@ -3,6 +3,8 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.project import ProjectSummary
+from app.schemas.tag import TagOut
 
 class Priority(str, Enum):
     LOW = "low"
@@ -41,16 +43,16 @@ class TaskUpdate(BaseModel):
 
 
 class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: str | None
     completed: bool
     priority: Priority
-    project_id: int | None
-
+    project: ProjectSummary | None
+    tags: list[TagOut]
     created_at: datetime
-    model_config = ConfigDict(from_attributes=True)
-
 
 class SearchResults(BaseModel):
     query: str

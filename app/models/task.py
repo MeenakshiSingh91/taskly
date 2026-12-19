@@ -1,8 +1,20 @@
 from datetime import datetime
-
-from sqlalchemy import Boolean, DateTime, Enum, String, Text, UniqueConstraint, func
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from.project import Project
+    from.tag import Tag
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.mysql import INTEGER
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.schemas.task import Priority
@@ -20,5 +32,12 @@ class Task(Base):
         Enum(Priority, values_callable=lambda enum: [m.value for m in enum]),
         server_default="medium",
     )
-    project_id: Mapped[int | None] = mapped_column(INTEGER(unsigned=True))
+    project_id: Mapped[int | None] = mapped_column(
+        INTEGER(unsigned=True), ForeignKey("projects.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    project: Mapped["Project | None"] = relationship(back_populates="tasks")
+    tags: Mapped[list["Tag"]] = relationship(
+        secondary="task_tags", back_populates="tasks"
+    )

@@ -6,10 +6,16 @@ from app.schemas.task import Priority
 from sqlalchemy.orm import Session
 from app.db import SessionLocal
 from app.models.task import Task
-from app.store import ProjectStore
+from app.models.project import Project
+from app.models.task import Task
+from app.repositories import project_repository, task_repository
+
 
 from app.repositories import task_repository
-
+from app.models.project import Project
+from app.models.tag import Tag
+from app.models.task import Task
+from app.repositories import project_repository, tag_repository, task_repository
 
 
 
@@ -23,23 +29,19 @@ def get_db():
 
 
 
-def get_project_store():
-    store = ProjectStore()
-    try:
-        yield store
-    finally:
-        store.close()
 
-
-def get_project_or_404(
-    project_id: int, store: ProjectStore = Depends(get_project_store)
-) -> dict:
-    project = store.get(project_id)
+def get_project_or_404(project_id: int, db: Session = Depends(get_db)) -> Project:
+    project = project_repository.get(db, project_id)
     if project is None:
         raise NotFoundError(f"Project {project_id} not found")
     return project
 
 
+def get_tag_or_404(tag_id: int, db: Session = Depends(get_db)) -> Tag:
+    tag = tag_repository.get(db, tag_id)
+    if tag is None:
+        raise NotFoundError(f"Tag {tag_id} not found")
+    return tag
 
 def get_task_or_404(task_id: int, db: Session = Depends(get_db)) -> Task:
     task = task_repository.get(db, task_id)

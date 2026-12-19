@@ -1,17 +1,19 @@
-from fastapi import APIRouter, Depends, Response, status
+
+from fastapi import APIRouter, Depends, status,Response
+
 from sqlalchemy.orm import Session
+
 from app.dependencies import (
-    get_project_or_404,
-    get_project_store,
     get_db,
+    get_project_or_404,
     pagination_params,
     require_admin,
     require_token,
 )
+from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 from app.schemas.task import TaskOut
 from app.services import project_service, task_service
-from app.store import ProjectStore
 
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -20,30 +22,28 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 @router.get("", response_model=list[ProjectOut])
 def list_projects(
     page: dict = Depends(pagination_params),
-    store: ProjectStore = Depends(get_project_store),
+    db: Session = Depends(get_db),
 ):
-    return project_service.list_projects(
-        store, skip=page["skip"], limit=page["limit"]
-    )
+    return project_service.list_projects(db, skip=page["skip"], limit=page["limit"])
 
 
 @router.get("/{project_id}", response_model=ProjectOut)
-def get_project(project: dict = Depends(get_project_or_404)):
+def get_project(project: Project = Depends(get_project_or_404)):
     return project
+
 
 @router.get("/{project_id}/tasks", response_model=list[TaskOut])
 def list_project_tasks(
-    project: dict = Depends(get_project_or_404),
+    project: Project = Depends(get_project_or_404),
     page: dict = Depends(pagination_params),
     db: Session = Depends(get_db),
 ):
     return task_service.list_tasks(
         db,
-        project_id=project["id"],
+        project_id=project.id,
         skip=page["skip"],
         limit=page["limit"],
     )
-
 
 @router.post(
     "",
@@ -51,22 +51,19 @@ def list_project_tasks(
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_token)],
 )
-def create_project(
-    payload: ProjectCreate, store: ProjectStore = Depends(get_project_store)
-):
-    return project_service.create_project(store, payload)
 
+def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
+    return project_service.create_project(db, payload)
 
 @router.patch(
     "/{project_id}", response_model=ProjectOut, dependencies=[Depends(require_token)]
 )
 def update_project(
     payload: ProjectUpdate,
-    project: dict = Depends(get_project_or_404),
-    store: ProjectStore = Depends(get_project_store),
+    project: Project = Depends(get_project_or_404),
+    db: Session = Depends(get_db),
 ):
-    return project_service.update_project(store, project, payload)
-
+    return project_service.update_project(db, project, payload)
 
 @router.delete(
     "/{project_id}",
@@ -74,8 +71,8 @@ def update_project(
     dependencies=[Depends(require_admin)],
 )
 def delete_project(
-    project: dict = Depends(get_project_or_404),
-    store: ProjectStore = Depends(get_project_store),
+    project: Project = Depends(get_project_or_404),
+    db: Session = Depends(get_db),
 ):
-    project_service.delete_project(store, project)
+    project_service.delete_project(db, project)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
